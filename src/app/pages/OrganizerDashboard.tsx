@@ -177,8 +177,8 @@ function DashboardSection({
   onNavigate: (section: Section) => void;
 }) {
   const totalEvents = events.length;
-  const totalBookings = events.reduce((s, e) => s + (e.bookingsCount || 0), 0);
-  const totalRevenue = events.reduce((s, e) => s + (e.price * (e.bookingsCount || 0)), 0);
+  const totalBookings = bookings.reduce((sum, b) => sum + (Number(b.ticketCount) || 0), 0);
+  const totalRevenue = bookings.reduce((sum, b) => sum + (Number(b.totalPrice) || 0), 0);
   const upcomingEvents = events.filter((e) => new Date(e.date) >= new Date()).length;
 
   const recentEvents = [...events]
@@ -884,13 +884,13 @@ function ProfileSection({ user, events, bookings }: { user: any; events: any[]; 
             </div>
             <div className="text-center border-x">
               <div className="text-2xl font-bold text-blue-600">
-                {events.reduce((s, e) => s + (e.bookingsCount || 0), 0)}
+                {bookings.reduce((sum, b) => sum + (Number(b.ticketCount) || 0), 0)}
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">Tickets Sold</div>
             </div>
             <div className="text-center">
               <div className="text-2xl font-bold text-emerald-600">
-                ₹{events.reduce((s, e) => s + (e.price * (e.bookingsCount || 0)), 0).toLocaleString()}
+                ₹{bookings.reduce((sum, b) => sum + (Number(b.totalPrice) || 0), 0).toLocaleString()}
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">Revenue</div>
             </div>

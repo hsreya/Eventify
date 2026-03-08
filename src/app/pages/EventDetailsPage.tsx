@@ -7,7 +7,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import Navbar from '../components/Navbar';
 import { Calendar, MapPin, User, Ticket, ArrowLeft } from 'lucide-react';
-import { getEventById, createBooking, getBookingsCountForEvent } from '../lib/database';
+import { getEventById, createBooking, getBookingsCountForEvent, getTicketsSoldForEvent } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
@@ -39,7 +39,7 @@ export default function EventDetailsPage() {
       if (!eventId) return;
       const [eventData, count] = await Promise.all([
         getEventById(eventId),
-        getBookingsCountForEvent(eventId),
+        getTicketsSoldForEvent(eventId),
       ]);
       setEvent(eventData);
       setBookingsCount(count);

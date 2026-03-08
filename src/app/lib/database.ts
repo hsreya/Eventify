@@ -237,6 +237,38 @@ export async function getOrganizerBookings(organizerId: string) {
     }));
 }
 
+// export async function getBookingsCountForEvent(eventId: string) {
+//     const { count, error } = await supabase
+//         .from('bookings')
+//         .select('*', { count: 'exact', head: true })
+//         .eq('event_id', eventId);
+//     if (error) return 0;
+//     return count || 0;
+// }
+// ─── Bookings Aggregation ───────────────────────────────────────────────────────
+
+/**
+ * FIX: This now sums the 'ticket_count' column instead of counting rows.
+ * If 2 people buy 3 tickets each, this returns 6.
+ */
+export async function getTicketsSoldForEvent(eventId: string) {
+    const { data, error } = await supabase
+        .from('bookings')
+        .select('ticket_count')
+        .eq('event_id', eventId);
+
+    if (error) {
+        console.error('Error summing tickets:', error);
+        return 0;
+    }
+
+    // Sum up the ticket_count from all returned rows
+    return (data || []).reduce((sum, b) => sum + (Number(b.ticket_count) || 0), 0);
+}
+
+/** * Keep this if you still need to know how many distinct checkout 
+ * transactions occurred, but use the function above for "Tickets Sold".
+ */
 export async function getBookingsCountForEvent(eventId: string) {
     const { count, error } = await supabase
         .from('bookings')
