@@ -11,6 +11,15 @@ import { getEventById, createBooking, getBookingsCountForEvent, getTicketsSoldFo
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '../components/ui/dialog';
+import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
 
 const categoryImages: Record<string, string> = {
   music: 'https://images.unsplash.com/photo-1767969457898-51d5e9cf81d2?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxsaXZlJTIwbXVzaWMlMjBwZXJmb3JtYW5jZSUyMHN0YWdlfGVufDF8fHx8MTc3MjYxOTA4M3ww&ixlib=rb-4.1.0&q=80&w=1080',
@@ -29,6 +38,9 @@ export default function EventDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [ticketCount, setTicketCount] = useState(1);
   const [booking, setBooking] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('upi');
+  const [isProcessing, setIsProcessing] = useState(false);
 
   useEffect(() => {
     fetchEvent();
@@ -51,17 +63,53 @@ export default function EventDetailsPage() {
     }
   };
 
-  const handleBooking = async () => {
+  // const handleBooking = async () => {
+  //   if (!user) {
+  //     toast.error('Please login to book tickets');
+  //     navigate('/login');
+  //     return;
+  //   }
+
+  //   if (!event) return;
+
+  //   setBooking(true);
+  //   try {
+  //     await createBooking({
+  //       event_id: event.id,
+  //       user_id: user.id,
+  //       user_name: user.user_metadata?.name || user.email,
+  //       user_email: user.email,
+  //       ticket_count: ticketCount,
+  //       total_price: event.price * ticketCount,
+  //     });
+
+  //     toast.success('Ticket booked successfully!');
+  //     navigate('/dashboard');
+  //   } catch (error: any) {
+  //     console.error('Booking error:', error);
+  //     toast.error(error.message || 'Failed to book ticket');
+  //   } finally {
+  //     setBooking(false);
+  //   }
+  // };
+  //opening the modal and simulating transaction
+  const handleBooking = () => {
     if (!user) {
       toast.error('Please login to book tickets');
       navigate('/login');
       return;
     }
+    setIsPaymentModalOpen(true); // Open the mock payment screen
+  };
 
-    if (!event) return;
+  const handleMockPayment = async () => {
+    setIsProcessing(true);
+    
+    // Simulate a 2-second payment gateway delay
+    await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    setBooking(true);
     try {
+      // Now that "payment" is done, create the actual booking in Supabase
       await createBooking({
         event_id: event.id,
         user_id: user.id,
@@ -71,13 +119,13 @@ export default function EventDetailsPage() {
         total_price: event.price * ticketCount,
       });
 
-      toast.success('Ticket booked successfully!');
-      navigate('/dashboard');
+      toast.success(`Payment via ${paymentMethod.toUpperCase()} Successful!`);
+      setIsPaymentModalOpen(false);
+      navigate('/dashboard'); // Or wherever you want them to go after booking
     } catch (error: any) {
-      console.error('Booking error:', error);
-      toast.error(error.message || 'Failed to book ticket');
+      toast.error(error.message || 'Booking failed');
     } finally {
-      setBooking(false);
+      setIsProcessing(false);
     }
   };
 
@@ -236,6 +284,54 @@ export default function EventDetailsPage() {
           </div>
         </div>
       </div>
+      {/* Payment Simulation Modal */}
+      <Dialog open={isPaymentModalOpen} onOpenChange={setIsPaymentModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Complete Payment</DialogTitle>
+            <DialogDescription>
+              Select your preferred payment method to book {ticketCount} ticket(s).
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            <RadioGroup value={paymentMethod} onValueChange={setPaymentMethod}>
+              <div className="flex items-center space-x-3 border p-3 rounded-lg cursor-pointer hover:bg-slate-50">
+                <RadioGroupItem value="upi" id="upi" />
+                <Label htmlFor="upi" className="flex-1 cursor-pointer">UPI (GPay, PhonePe, Paytm)</Label>
+              </div>
+              <div className="flex items-center space-x-3 border p-3 rounded-lg cursor-pointer hover:bg-slate-50">
+                <RadioGroupItem value="card" id="card" />
+                <Label htmlFor="card" className="flex-1 cursor-pointer">Credit / Debit Card</Label>
+              </div>
+              <div className="flex items-center space-x-3 border p-3 rounded-lg cursor-pointer hover:bg-slate-50">
+                <RadioGroupItem value="netbanking" id="netbanking" />
+                <Label htmlFor="netbanking" className="flex-1 cursor-pointer">Net Banking</Label>
+              </div>
+            </RadioGroup>
+            
+            <div className="bg-slate-50 p-3 rounded-lg">
+              <div className="flex justify-between text-sm font-medium">
+                <span>Payable Amount:</span>
+                <span>₹{event.price * ticketCount}</span>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsPaymentModalOpen(false)} disabled={isProcessing}>
+              Cancel
+            </Button>
+            <Button 
+              className="bg-purple-600 hover:bg-purple-700" 
+              onClick={handleMockPayment} 
+              disabled={isProcessing}
+            >
+              {isProcessing ? "Processing..." : `Pay ₹${event.price * ticketCount}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
