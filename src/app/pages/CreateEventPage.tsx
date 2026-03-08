@@ -8,7 +8,7 @@ import { Textarea } from '../components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import Navbar from '../components/Navbar';
 import { Upload, X, ArrowLeft } from 'lucide-react';
-import { API_URL } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
@@ -34,16 +34,27 @@ export default function CreateEventPage() {
     fetchCategories();
   }, []);
 
+  // const fetchCategories = async () => {
+  //   try {
+  //     const response = await fetch(`${API_URL}/categories`, {
+  //       headers: { 'Authorization': `Bearer ${await getAccessToken()}` },
+  //     });
+  //     const data = await response.json();
+  //     setCategories(data.categories || []);
+  //   } catch (error) {
+  //     console.error('Error fetching categories:', error);
+  //   }
+  // };
   const fetchCategories = async () => {
-    try {
-      const response = await fetch(`${API_URL}/categories`, {
-        headers: { 'Authorization': `Bearer ${await getAccessToken()}` },
-      });
-      const data = await response.json();
-      setCategories(data.categories || []);
-    } catch (error) {
-      console.error('Error fetching categories:', error);
-    }
+    // We'll use a static list to ensure the form works immediately
+    const dummyCategories = [
+      { id: 'music', name: 'Music Concerts' },
+      { id: 'workshop', name: 'Workshops' },
+      { id: 'comedy', name: 'Stand-up Comedy' },
+      { id: 'festivals', name: 'Festivals' },
+      { id: 'tech', name: 'Tech Events' }
+    ];
+    setCategories(dummyCategories);
   };
 
   const handleInputChange = (field: string, value: string) => {
@@ -67,74 +78,194 @@ export default function CreateEventPage() {
     setPosterPreview(null);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // const handleSubmit = async (e: React.FormEvent) => {
+  //   e.preventDefault();
 
-    if (!formData.name || !formData.category || !formData.date || !formData.venue || !formData.price) {
-      toast.error('Please fill in all required fields');
-      return;
+  //   if (!formData.name || !formData.category || !formData.date || !formData.venue || !formData.price) {
+  //     toast.error('Please fill in all required fields');
+  //     return;
+  //   }
+
+  //   setLoading(true);
+
+  //   try {
+  //     const accessToken = await getAccessToken();
+  //     let posterPath = '';
+
+  //     // Upload poster if selected
+  //     if (posterFile) {
+  //       const posterFormData = new FormData();
+  //       posterFormData.append('file', posterFile);
+
+  //       const uploadResponse = await fetch(`${API_URL}/upload-poster`, {
+  //         method: 'POST',
+  //         headers: {
+  //           'Authorization': `Bearer ${accessToken}`,
+  //         },
+  //         body: posterFormData,
+  //       });
+
+  //       if (!uploadResponse.ok) {
+  //         throw new Error('Failed to upload poster');
+  //       }
+
+  //       const uploadData = await uploadResponse.json();
+  //       posterPath = uploadData.path;
+  //     }
+
+  //     // Create event
+  //     const eventData = {
+  //       name: formData.name,
+  //       description: formData.description,
+  //       category: formData.category,
+  //       date: formData.date,
+  //       venue: formData.venue,
+  //       price: parseFloat(formData.price),
+  //       posterPath,
+  //     };
+
+  //     const response = await fetch(`${API_URL}/events`, {
+  //       method: 'POST',
+  //       headers: {
+  //         'Content-Type': 'application/json',
+  //         'Authorization': `Bearer ${accessToken}`,
+  //       },
+  //       body: JSON.stringify(eventData),
+  //     });
+
+  //     if (!response.ok) {
+  //       throw new Error('Failed to create event');
+  //     }
+
+  //     toast.success('Event created successfully!');
+  //     navigate('/organizer');
+  //   } catch (error: any) {
+  //     console.error('Create event error:', error);
+  //     toast.error(error.message || 'Failed to create event');
+  //   } finally {
+  //     setLoading(false);
+  //   }
+  // };
+  // const handleSubmit = async (e: React.FormEvent) => {
+  //   e.preventDefault();
+
+  //   if (!formData.name || !formData.category || !formData.date || !formData.venue || !formData.price) {
+  //     toast.error('Please fill in all required fields');
+  //     return;
+  //   }
+
+  //   setLoading(true);
+
+  //   try {
+  //     let finalPosterUrl = '';
+
+  //     // 1. Upload to Supabase Storage
+  //     if (posterFile) {
+  //       const fileExt = posterFile.name.split('.').pop();
+  //       const fileName = `${Math.random()}.${fileExt}`;
+  //       const filePath = `${fileName}`;
+
+  //       const { data: uploadData, error: uploadError } = await supabase.storage
+  //         .from('event-posters')
+  //         .upload(filePath, posterFile);
+
+  //       if (uploadError) throw uploadError;
+
+  //       // Get the Public URL
+  //       const { data: { publicUrl } } = supabase.storage
+  //         .from('event-posters')
+  //         .getPublicUrl(filePath);
+
+  //       finalPosterUrl = publicUrl;
+  //     }
+
+  //     // 2. Get the current user
+  //     const { data: { user } } = await supabase.auth.getUser();
+
+  //     // 3. Create event in the 'events' table
+  //     const { error } = await supabase
+  //       .from('events')
+  //       .insert([
+  //         {
+  //           title: formData.name,
+  //           description: formData.description,
+  //           category: formData.category,
+  //           date_time: formData.date,
+  //           venue: formData.venue,
+  //           price: parseFloat(formData.price),
+  //           poster_url: finalPosterUrl,
+  //           organizer_id: user?.id,
+  //         }
+  //       ]);
+
+  //     if (error) throw error;
+
+  //     toast.success('Event published successfully!');
+  //     navigate('/organizer');
+  //   } catch (error: any) {
+  //     console.error('Create event error:', error);
+  //     toast.error(error.message || 'Failed to create event');
+  //   } finally {
+  //     setLoading(false);
+  //   }
+  // };
+  const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+  if (!formData.name || !formData.category || !formData.date || !formData.venue || !formData.price) {
+    toast.error('Please fill in all required fields');
+    return;
+  }
+
+  setLoading(true);
+
+  try {
+    let finalPosterUrl = '';
+
+    // 1. UPLOAD DIRECTLY TO SUPABASE STORAGE (No more /upload-poster fetch!)
+    if (posterFile) {
+      const fileExt = posterFile.name.split('.').pop();
+      const fileName = `${Math.random()}.${fileExt}`;
+      
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from('event-posters')
+        .upload(fileName, posterFile);
+
+      if (uploadError) throw uploadError;
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('event-posters')
+        .getPublicUrl(fileName);
+
+      finalPosterUrl = publicUrl;
     }
 
-    setLoading(true);
+    // 2. GET USER & SAVE TO DB
+    const { data: { user } } = await supabase.auth.getUser();
 
-    try {
-      const accessToken = await getAccessToken();
-      let posterPath = '';
-
-      // Upload poster if selected
-      if (posterFile) {
-        const posterFormData = new FormData();
-        posterFormData.append('file', posterFile);
-
-        const uploadResponse = await fetch(`${API_URL}/upload-poster`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${accessToken}`,
-          },
-          body: posterFormData,
-        });
-
-        if (!uploadResponse.ok) {
-          throw new Error('Failed to upload poster');
-        }
-
-        const uploadData = await uploadResponse.json();
-        posterPath = uploadData.path;
-      }
-
-      // Create event
-      const eventData = {
-        name: formData.name,
+    const { error } = await supabase
+      .from('events')
+      .insert([{
+        title: formData.name,
         description: formData.description,
         category: formData.category,
-        date: formData.date,
+        date_time: formData.date,
         venue: formData.venue,
         price: parseFloat(formData.price),
-        posterPath,
-      };
+        poster_url: finalPosterUrl,
+        organizer_id: user?.id
+      }]);
 
-      const response = await fetch(`${API_URL}/events`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(eventData),
-      });
+    if (error) throw error;
 
-      if (!response.ok) {
-        throw new Error('Failed to create event');
-      }
-
-      toast.success('Event created successfully!');
-      navigate('/organizer');
-    } catch (error: any) {
-      console.error('Create event error:', error);
-      toast.error(error.message || 'Failed to create event');
-    } finally {
-      setLoading(false);
-    }
-  };
+    toast.success('Event published successfully!');
+    navigate('/organizer');
+  } catch (error: any) {
+    console.error('Submission Error:', error);
+    toast.error(error.message || 'Failed to publish event');
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <div className="min-h-screen bg-background">

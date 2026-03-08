@@ -24,14 +24,16 @@ export default function SignUpPage() {
 
     try {
       await signUp(email, password, name, role);
-      toast.success('Account created successfully!');
-      navigate('/');
+      toast.success('Account created successfully! Now try logging in.');
+      navigate('/login');
     } catch (error: any) {
       toast.error(error.message || 'Failed to create account');
     } finally {
       setLoading(false);
     }
   };
+
+  
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-50 to-pink-50 p-4">
