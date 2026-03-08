@@ -5,8 +5,7 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import Navbar from '../components/Navbar';
 import { Music, Briefcase, Laugh, PartyPopper, Laptop, Calendar, MapPin, ArrowRight } from 'lucide-react';
-import { API_URL } from '../lib/supabase';
-import { publicAnonKey } from '/utils/supabase/info';
+import { getCategories, getEvents } from '../lib/database';
 import { motion } from 'framer-motion';
 
 const categoryIcons: Record<string, any> = {
@@ -37,20 +36,12 @@ export default function LandingPage() {
 
   const fetchData = async () => {
     try {
-      const [categoriesRes, eventsRes] = await Promise.all([
-        fetch(`${API_URL}/categories`, {
-          headers: { 'Authorization': `Bearer ${publicAnonKey}` },
-        }),
-        fetch(`${API_URL}/events`, {
-          headers: { 'Authorization': `Bearer ${publicAnonKey}` },
-        }),
+      const [cats, evts] = await Promise.all([
+        getCategories(),
+        getEvents(),
       ]);
-
-      const categoriesData = await categoriesRes.json();
-      const eventsData = await eventsRes.json();
-
-      setCategories(categoriesData.categories || []);
-      setEvents(eventsData.events || []);
+      setCategories(cats);
+      setEvents(evts);
     } catch (error) {
       console.error('Error fetching data:', error);
     } finally {
@@ -178,7 +169,7 @@ export default function LandingPage() {
                   >
                     <div className="relative h-48 overflow-hidden">
                       <img
-                        src={event.posterUrl || categoryImages[event.category] || categoryImages.music}
+                        src={event.poster_url || categoryImages[event.category] || categoryImages.music}
                         alt={event.name}
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
                       />

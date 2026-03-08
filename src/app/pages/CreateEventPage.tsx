@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
 import { Button } from '../components/ui/button';
@@ -8,16 +8,24 @@ import { Textarea } from '../components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import Navbar from '../components/Navbar';
 import { Upload, X, ArrowLeft } from 'lucide-react';
+import { createEvent, uploadPoster } from '../lib/database';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
 
+const CATEGORIES = [
+  { id: 'music', name: 'Music Concerts' },
+  { id: 'workshops', name: 'Workshops' },
+  { id: 'comedy', name: 'Stand-up Comedy' },
+  { id: 'festivals', name: 'Festivals' },
+  { id: 'tech', name: 'Tech Events' },
+];
+
 export default function CreateEventPage() {
   const navigate = useNavigate();
-  const { getAccessToken } = useAuth();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(false);
-  const [categories, setCategories] = useState<any[]>([]);
   const [posterFile, setPosterFile] = useState<File | null>(null);
   const [posterPreview, setPosterPreview] = useState<string | null>(null);
 
@@ -30,33 +38,6 @@ export default function CreateEventPage() {
     price: '',
   });
 
-  useEffect(() => {
-    fetchCategories();
-  }, []);
-
-  // const fetchCategories = async () => {
-  //   try {
-  //     const response = await fetch(`${API_URL}/categories`, {
-  //       headers: { 'Authorization': `Bearer ${await getAccessToken()}` },
-  //     });
-  //     const data = await response.json();
-  //     setCategories(data.categories || []);
-  //   } catch (error) {
-  //     console.error('Error fetching categories:', error);
-  //   }
-  // };
-  const fetchCategories = async () => {
-    // We'll use a static list to ensure the form works immediately
-    const dummyCategories = [
-      { id: 'music', name: 'Music Concerts' },
-      { id: 'workshop', name: 'Workshops' },
-      { id: 'comedy', name: 'Stand-up Comedy' },
-      { id: 'festivals', name: 'Festivals' },
-      { id: 'tech', name: 'Tech Events' }
-    ];
-    setCategories(dummyCategories);
-  };
-
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
@@ -64,7 +45,7 @@ export default function CreateEventPage() {
   const handlePosterChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 5242880) { // 5MB
+      if (file.size > 5242880) {
         toast.error('File size should be less than 5MB');
         return;
       }
@@ -78,194 +59,45 @@ export default function CreateEventPage() {
     setPosterPreview(null);
   };
 
-  // const handleSubmit = async (e: React.FormEvent) => {
-  //   e.preventDefault();
-
-  //   if (!formData.name || !formData.category || !formData.date || !formData.venue || !formData.price) {
-  //     toast.error('Please fill in all required fields');
-  //     return;
-  //   }
-
-  //   setLoading(true);
-
-  //   try {
-  //     const accessToken = await getAccessToken();
-  //     let posterPath = '';
-
-  //     // Upload poster if selected
-  //     if (posterFile) {
-  //       const posterFormData = new FormData();
-  //       posterFormData.append('file', posterFile);
-
-  //       const uploadResponse = await fetch(`${API_URL}/upload-poster`, {
-  //         method: 'POST',
-  //         headers: {
-  //           'Authorization': `Bearer ${accessToken}`,
-  //         },
-  //         body: posterFormData,
-  //       });
-
-  //       if (!uploadResponse.ok) {
-  //         throw new Error('Failed to upload poster');
-  //       }
-
-  //       const uploadData = await uploadResponse.json();
-  //       posterPath = uploadData.path;
-  //     }
-
-  //     // Create event
-  //     const eventData = {
-  //       name: formData.name,
-  //       description: formData.description,
-  //       category: formData.category,
-  //       date: formData.date,
-  //       venue: formData.venue,
-  //       price: parseFloat(formData.price),
-  //       posterPath,
-  //     };
-
-  //     const response = await fetch(`${API_URL}/events`, {
-  //       method: 'POST',
-  //       headers: {
-  //         'Content-Type': 'application/json',
-  //         'Authorization': `Bearer ${accessToken}`,
-  //       },
-  //       body: JSON.stringify(eventData),
-  //     });
-
-  //     if (!response.ok) {
-  //       throw new Error('Failed to create event');
-  //     }
-
-  //     toast.success('Event created successfully!');
-  //     navigate('/organizer');
-  //   } catch (error: any) {
-  //     console.error('Create event error:', error);
-  //     toast.error(error.message || 'Failed to create event');
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // };
-  // const handleSubmit = async (e: React.FormEvent) => {
-  //   e.preventDefault();
-
-  //   if (!formData.name || !formData.category || !formData.date || !formData.venue || !formData.price) {
-  //     toast.error('Please fill in all required fields');
-  //     return;
-  //   }
-
-  //   setLoading(true);
-
-  //   try {
-  //     let finalPosterUrl = '';
-
-  //     // 1. Upload to Supabase Storage
-  //     if (posterFile) {
-  //       const fileExt = posterFile.name.split('.').pop();
-  //       const fileName = `${Math.random()}.${fileExt}`;
-  //       const filePath = `${fileName}`;
-
-  //       const { data: uploadData, error: uploadError } = await supabase.storage
-  //         .from('event-posters')
-  //         .upload(filePath, posterFile);
-
-  //       if (uploadError) throw uploadError;
-
-  //       // Get the Public URL
-  //       const { data: { publicUrl } } = supabase.storage
-  //         .from('event-posters')
-  //         .getPublicUrl(filePath);
-
-  //       finalPosterUrl = publicUrl;
-  //     }
-
-  //     // 2. Get the current user
-  //     const { data: { user } } = await supabase.auth.getUser();
-
-  //     // 3. Create event in the 'events' table
-  //     const { error } = await supabase
-  //       .from('events')
-  //       .insert([
-  //         {
-  //           title: formData.name,
-  //           description: formData.description,
-  //           category: formData.category,
-  //           date_time: formData.date,
-  //           venue: formData.venue,
-  //           price: parseFloat(formData.price),
-  //           poster_url: finalPosterUrl,
-  //           organizer_id: user?.id,
-  //         }
-  //       ]);
-
-  //     if (error) throw error;
-
-  //     toast.success('Event published successfully!');
-  //     navigate('/organizer');
-  //   } catch (error: any) {
-  //     console.error('Create event error:', error);
-  //     toast.error(error.message || 'Failed to create event');
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // };
   const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  if (!formData.name || !formData.category || !formData.date || !formData.venue || !formData.price) {
-    toast.error('Please fill in all required fields');
-    return;
-  }
+    e.preventDefault();
 
-  setLoading(true);
-
-  try {
-    let finalPosterUrl = '';
-
-    // 1. UPLOAD DIRECTLY TO SUPABASE STORAGE (No more /upload-poster fetch!)
-    if (posterFile) {
-      const fileExt = posterFile.name.split('.').pop();
-      const fileName = `${Math.random()}.${fileExt}`;
-      
-      const { data: uploadData, error: uploadError } = await supabase.storage
-        .from('event-posters')
-        .upload(fileName, posterFile);
-
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('event-posters')
-        .getPublicUrl(fileName);
-
-      finalPosterUrl = publicUrl;
+    if (!formData.name || !formData.category || !formData.date || !formData.venue || !formData.price) {
+      toast.error('Please fill in all required fields');
+      return;
     }
 
-    // 2. GET USER & SAVE TO DB
-    const { data: { user } } = await supabase.auth.getUser();
+    setLoading(true);
 
-    const { error } = await supabase
-      .from('events')
-      .insert([{
-        title: formData.name,
+    try {
+      if (!user) throw new Error('Not authenticated');
+
+      let posterUrl = '';
+      if (posterFile) {
+        posterUrl = await uploadPoster(posterFile, user.id);
+      }
+
+      await createEvent({
+        name: formData.name,
         description: formData.description,
         category: formData.category,
-        date_time: formData.date,
+        date: formData.date,
         venue: formData.venue,
         price: parseFloat(formData.price),
-        poster_url: finalPosterUrl,
-        organizer_id: user?.id
-      }]);
+        poster_url: posterUrl || undefined,
+        organizer_id: user.id,
+        organizer_name: user.user_metadata?.name || user.email,
+      });
 
-    if (error) throw error;
-
-    toast.success('Event published successfully!');
-    navigate('/organizer');
-  } catch (error: any) {
-    console.error('Submission Error:', error);
-    toast.error(error.message || 'Failed to publish event');
-  } finally {
-    setLoading(false);
-  }
-};
+      toast.success('Event created successfully!');
+      navigate('/organizer');
+    } catch (error: any) {
+      console.error('Create event error:', error);
+      toast.error(error.message || 'Failed to create event');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -370,7 +202,7 @@ export default function CreateEventPage() {
                       <SelectValue placeholder="Select a category" />
                     </SelectTrigger>
                     <SelectContent>
-                      {categories.map((category) => (
+                      {CATEGORIES.map((category) => (
                         <SelectItem key={category.id} value={category.id}>
                           {category.name}
                         </SelectItem>

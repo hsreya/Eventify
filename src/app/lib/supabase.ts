@@ -1,14 +1,7 @@
+/// <reference types="vite/client" />
 import { createClient } from '@supabase/supabase-js';
-import { projectId, publicAnonKey, serviceRoleKey } from '../../../utils/supabase/info';
 
-// export const supabase = createClient(
-//   `https://${projectId}.supabase.co`,
-//   publicAnonKey
-// );
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-export const supabase = createClient(
-  `https://${projectId}.supabase.co`,
-  serviceRoleKey
-);
-
-export const API_URL = `https://${projectId}.supabase.co/functions/v1/make-server-67963471`;
+export const supabase = createClient(supabaseUrl, supabaseAnonKey);

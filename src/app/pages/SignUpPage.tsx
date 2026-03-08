@@ -24,16 +24,19 @@ export default function SignUpPage() {
 
     try {
       await signUp(email, password, name, role);
-      toast.success('Account created successfully! Now try logging in.');
-      navigate('/login');
+      toast.success('Account created successfully!');
+      // Redirect based on role
+      if (role === 'organizer') {
+        navigate('/organizer');
+      } else {
+        navigate('/');
+      }
     } catch (error: any) {
       toast.error(error.message || 'Failed to create account');
     } finally {
       setLoading(false);
     }
   };
-
-  
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-50 to-pink-50 p-4">

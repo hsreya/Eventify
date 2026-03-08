@@ -22,7 +22,16 @@ export default function LoginPage() {
     try {
       await signIn(email, password);
       toast.success('Successfully logged in!');
-      navigate('/');
+
+      // Check user role from the custom db to redirect
+      const { verifyCustomUser } = await import('../lib/database');
+      const customUser = await verifyCustomUser(email, password);
+      
+      if (customUser.role === 'organizer') {
+        navigate('/organizer');
+      } else {
+        navigate('/');
+      }
     } catch (error: any) {
       toast.error(error.message || 'Failed to login');
     } finally {

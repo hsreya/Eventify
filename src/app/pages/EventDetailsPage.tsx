@@ -7,8 +7,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import Navbar from '../components/Navbar';
 import { Calendar, MapPin, User, Ticket, ArrowLeft } from 'lucide-react';
-import { API_URL } from '../lib/supabase';
-import { publicAnonKey } from '/utils/supabase/info';
+import { getEventById, createBooking, getBookingsCountForEvent } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
@@ -24,8 +23,9 @@ const categoryImages: Record<string, string> = {
 export default function EventDetailsPage() {
   const { eventId } = useParams<{ eventId: string }>();
   const navigate = useNavigate();
-  const { user, getAccessToken } = useAuth();
+  const { user } = useAuth();
   const [event, setEvent] = useState<any>(null);
+  const [bookingsCount, setBookingsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [ticketCount, setTicketCount] = useState(1);
   const [booking, setBooking] = useState(false);
@@ -36,11 +36,13 @@ export default function EventDetailsPage() {
 
   const fetchEvent = async () => {
     try {
-      const response = await fetch(`${API_URL}/events/${eventId}`, {
-        headers: { 'Authorization': `Bearer ${publicAnonKey}` },
-      });
-      const data = await response.json();
-      setEvent(data.event);
+      if (!eventId) return;
+      const [eventData, count] = await Promise.all([
+        getEventById(eventId),
+        getBookingsCountForEvent(eventId),
+      ]);
+      setEvent(eventData);
+      setBookingsCount(count);
     } catch (error) {
       console.error('Error fetching event:', error);
       toast.error('Failed to load event details');
@@ -56,24 +58,18 @@ export default function EventDetailsPage() {
       return;
     }
 
+    if (!event) return;
+
     setBooking(true);
     try {
-      const accessToken = await getAccessToken();
-      const response = await fetch(`${API_URL}/bookings`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          eventId: event.id,
-          ticketCount,
-        }),
+      await createBooking({
+        event_id: event.id,
+        user_id: user.id,
+        user_name: user.user_metadata?.name || user.email,
+        user_email: user.email,
+        ticket_count: ticketCount,
+        total_price: event.price * ticketCount,
       });
-
-      if (!response.ok) {
-        throw new Error('Failed to book ticket');
-      }
 
       toast.success('Ticket booked successfully!');
       navigate('/dashboard');
@@ -140,7 +136,7 @@ export default function EventDetailsPage() {
             >
               <div className="relative h-96 rounded-xl overflow-hidden">
                 <img
-                  src={event.posterUrl || categoryImages[event.category] || categoryImages.music}
+                  src={event.poster_url || categoryImages[event.category] || categoryImages.music}
                   alt={event.name}
                   className="w-full h-full object-cover"
                 />
@@ -168,11 +164,11 @@ export default function EventDetailsPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <User className="h-5 w-5" />
-                  <span className="text-lg">Organized by {event.organizerName}</span>
+                  <span className="text-lg">Organized by {event.organizer_name || 'Event Organizer'}</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <Ticket className="h-5 w-5" />
-                  <span className="text-lg">{event.bookingsCount || 0} tickets booked</span>
+                  <span className="text-lg">{bookingsCount} tickets booked</span>
                 </div>
               </div>
 

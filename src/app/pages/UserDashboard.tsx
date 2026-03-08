@@ -1,38 +1,30 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import Navbar from '../components/Navbar';
 import { Calendar, MapPin, Ticket, ArrowRight } from 'lucide-react';
-import { API_URL } from '../lib/supabase';
+import { getUserBookings } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
 
 export default function UserDashboard() {
   const navigate = useNavigate();
-  const { user, getAccessToken } = useAuth();
+  const { user } = useAuth();
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchBookings();
-  }, []);
+    if (user) fetchBookings();
+  }, [user]);
 
   const fetchBookings = async () => {
     try {
-      const accessToken = await getAccessToken();
-      const response = await fetch(`${API_URL}/user-bookings`, {
-        headers: { 'Authorization': `Bearer ${accessToken}` },
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch bookings');
-      }
-
-      const data = await response.json();
-      setBookings(data.bookings || []);
+      if (!user) return;
+      const data = await getUserBookings(user.id);
+      setBookings(data);
     } catch (error: any) {
       console.error('Error fetching bookings:', error);
       toast.error('Failed to load bookings');

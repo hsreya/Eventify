@@ -44,7 +44,7 @@ import {
   ArrowUpRight,
   Star,
 } from 'lucide-react';
-import { API_URL } from '../lib/supabase';
+import { getOrganizerEvents, getOrganizerBookings, createEvent as dbCreateEvent, updateEvent as dbUpdateEvent, deleteEvent as dbDeleteEvent, uploadPoster, getBookingsCountForEvent } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -366,6 +366,7 @@ function CreateEventSection({
   onSuccess: () => void;
   getAccessToken: () => Promise<string | null>;
 }) {
+  const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [posterFile, setPosterFile] = useState<File | null>(null);
   const [posterPreview, setPosterPreview] = useState<string | null>(null);
@@ -399,41 +400,25 @@ function CreateEventSection({
     }
     setLoading(true);
     try {
-      const accessToken = await getAccessToken();
-      let posterPath = '';
+      if (!user) throw new Error('Not authenticated');
 
+      let posterUrl = '';
       if (posterFile) {
-        const fd = new FormData();
-        fd.append('file', posterFile);
-        const uploadRes = await fetch(`${API_URL}/upload-poster`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${accessToken}` },
-          body: fd,
-        });
-        if (!uploadRes.ok) throw new Error('Failed to upload poster');
-        const uploadData = await uploadRes.json();
-        posterPath = uploadData.path;
+        posterUrl = await uploadPoster(posterFile, user.id);
       }
 
-      const res = await fetch(`${API_URL}/events`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({
-          name: formData.name,
-          description: formData.description,
-          category: formData.category,
-          date: formData.date,
-          venue: formData.venue,
-          price: parseFloat(formData.price),
-          totalTickets: formData.totalTickets ? parseInt(formData.totalTickets) : null,
-          posterPath,
-        }),
+      await dbCreateEvent({
+        name: formData.name,
+        description: formData.description,
+        category: formData.category,
+        date: formData.date,
+        venue: formData.venue,
+        price: parseFloat(formData.price),
+        total_tickets: formData.totalTickets ? parseInt(formData.totalTickets) : null,
+        poster_url: posterUrl || undefined,
+        organizer_id: user.id,
+        organizer_name: user.user_metadata?.name || user.email,
       });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to create event');
-      }
 
       toast.success('Event published successfully!');
       setFormData({ name: '', description: '', category: '', date: '', venue: '', price: '', totalTickets: '' });
@@ -992,26 +977,16 @@ function EditEventDialog({
     }
     setLoading(true);
     try {
-      const accessToken = await getAccessToken();
-      const res = await fetch(`${API_URL}/events/${event.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({
-          name: formData.name,
-          description: formData.description,
-          category: formData.category,
-          date: formData.date,
-          venue: formData.venue,
-          price: parseFloat(formData.price),
-        }),
+      const updated = await dbUpdateEvent(event.id, {
+        name: formData.name,
+        description: formData.description,
+        category: formData.category,
+        date: formData.date,
+        venue: formData.venue,
+        price: parseFloat(formData.price),
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to update event');
-      }
-      const data = await res.json();
       toast.success('Event updated successfully!');
-      onSave(data.event);
+      onSave(updated);
       onClose();
     } catch (error: any) {
       console.error('Update event error:', error);
@@ -1134,13 +1109,16 @@ export default function OrganizerDashboard() {
   const fetchEvents = async () => {
     setLoadingEvents(true);
     try {
-      const accessToken = await getAccessToken();
-      const res = await fetch(`${API_URL}/organizer-events`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) throw new Error('Failed to fetch events');
-      const data = await res.json();
-      setEvents(data.events || []);
+      if (!user) return;
+      const data = await getOrganizerEvents(user.id);
+      // Enrich with bookings count
+      const enriched = await Promise.all(
+        data.map(async (event: any) => {
+          const count = await getBookingsCountForEvent(event.id);
+          return { ...event, bookingsCount: count, posterUrl: event.poster_url, organizerName: event.organizer_name, createdAt: event.created_at };
+        })
+      );
+      setEvents(enriched);
     } catch (error: any) {
       console.error('Error fetching events:', error);
       toast.error('Failed to load events');
@@ -1152,13 +1130,9 @@ export default function OrganizerDashboard() {
   const fetchBookings = async () => {
     setLoadingBookings(true);
     try {
-      const accessToken = await getAccessToken();
-      const res = await fetch(`${API_URL}/organizer-bookings`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) throw new Error('Failed to fetch bookings');
-      const data = await res.json();
-      setBookings(data.bookings || []);
+      if (!user) return;
+      const data = await getOrganizerBookings(user.id);
+      setBookings(data);
     } catch (error: any) {
       console.error('Error fetching bookings:', error);
       toast.error('Failed to load bookings');
@@ -1171,15 +1145,7 @@ export default function OrganizerDashboard() {
     if (!deletingEventId) return;
     setDeleteLoading(true);
     try {
-      const accessToken = await getAccessToken();
-      const res = await fetch(`${API_URL}/events/${deletingEventId}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to delete event');
-      }
+      await dbDeleteEvent(deletingEventId);
       setEvents((prev) => prev.filter((e) => e.id !== deletingEventId));
       toast.success('Event deleted successfully');
     } catch (error: any) {

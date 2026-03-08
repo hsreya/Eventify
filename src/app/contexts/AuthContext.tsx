@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { supabase, API_URL } from '../lib/supabase';
-import { publicAnonKey } from '../../../utils/supabase/info';
+import { supabase } from '../lib/supabase';
+import { createCustomUser, verifyCustomUser, getCustomUserById, UserProfile } from '../lib/database';
 
 interface User {
   id: string;
@@ -27,15 +27,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Check for existing session
     checkUser();
   }, []);
 
   const checkUser = async () => {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) {
-        setUser(session.user as User);
+      const storedId = localStorage.getItem('custom_user_id');
+      if (storedId) {
+        const customUser = await getCustomUserById(storedId);
+        if (customUser) {
+          setUser({
+            id: customUser.id,
+            email: customUser.email,
+            user_metadata: {
+              name: customUser.name,
+              role: customUser.role,
+            }
+          });
+        } else {
+          localStorage.removeItem('custom_user_id');
+        }
       }
     } catch (error) {
       console.error('Error checking user session:', error);
@@ -44,151 +55,78 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  
-  // const signIn = async (email: string, password: string) => {
-  //   // 1. Authenticate with Supabase Auth (Checks email/password)
-  //   const { data, error: authError } = await supabase.auth.signInWithPassword({
-  //     email,
-  //     password,
-  //   });
-
-  //   if (authError) throw authError;
-
-  //   // 2. Fetch the "Role" and "Name" from your custom 'profiles' table
-  //   if (data.user) {
-  //     const { data: profile, error: profileError } = await supabase
-  //       .from('profiles')
-  //       .select('role, full_name')
-  //       .eq('id', data.user.id)
-  //       .single(); // .single() ensures we get one object, not an array
-
-  //     if (profileError) {
-  //       console.error("Profile not found:", profileError.message);
-  //     }
-
-  //     // 3. Update the Global User State
-  //     // We combine the Auth data with the Profile data
-  //     setUser({
-  //       ...data.user,
-  //       role: profile?.role || 'user',      // Defaults to 'user' if not found
-  //       full_name: profile?.full_name || '' 
-  //     } as any);
-  //   }
-  // };
-
-  
-  // const signUp = async (email: string, password: string, name: string, role: 'user' | 'organizer') => {
-  //   // 1. Create the user in Supabase Auth
-  //   // We use the 'options' object to store the name and role in metadata as a backup
-  //   const { data, error: authError } = await supabase.auth.signUp({
-  //     email,
-  //     password,
-  //     options: {
-  //       data: {
-  //         full_name: name,
-  //         role: role,
-  //       },
-  //     },
-  //   });
-
-  //   if (authError) throw authError;
-
-  //   // 2. Insert the user's role and name into your custom 'profiles' table
-  //   // This is what allows your app to distinguish between an Organizer and a User
-  //   if (data.user) {
-  //     const { error: profileError } = await supabase
-  //       .from('profiles')
-  //       .insert([
-  //         { 
-  //           id: data.user.id, 
-  //           full_name: name, 
-  //           role: role 
-  //         }
-  //       ]);
-
-  //     if (profileError) {
-  //       console.error("Error creating profile record:", profileError.message);
-  //       throw profileError;
-  //     }
-  //   }
-
-  //   // 3. Sign in after successful signup
-  //   // Note: Depending on your Supabase settings, signUp might auto-login the user.
-  //   // We call signIn here to ensure the session is updated in your App state.
-  //   await signIn(email, password);
-  // };
   const signIn = async (email: string, password: string) => {
-    // 1. Authenticate with Supabase Auth
-    const { data, error: authError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
+    const customUser = await verifyCustomUser(email, password);
+    localStorage.setItem('custom_user_id', customUser.id);
+    setUser({
+      id: customUser.id,
+      email: customUser.email,
+      user_metadata: {
+        name: customUser.name,
+        role: customUser.role,
+      }
     });
 
-    if (authError) throw authError;
-
-    if (data.user) {
-      // 2. Fetch profile - using our admin-enabled 'supabase' client 
-      // which bypasses RLS issues
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('role, full_name')
-        .eq('id', data.user.id)
-        .single();
-
-      if (profileError) {
-        console.error("Profile fetch error:", profileError.message);
-      }
-
-      // 3. Set user state with role
-      setUser({
-        ...data.user,
-        user_metadata: {
-          name: profile?.full_name || '',
-          role: profile?.role || 'user'
-        }
-      } as any);
+    // We still try to sign in via supabase so RLS works if they have an account
+    try {
+      await supabase.auth.signInWithPassword({ email, password });
+    } catch (e) {
+      // Ignore if supabase auth fails, we use custom user
     }
   };
 
   const signUp = async (email: string, password: string, name: string, role: 'user' | 'organizer') => {
-    // 1. Create user using ADMIN API to bypass email confirmation and rate limits
-    // Note: .admin.createUser does NOT log the user in automatically
-    const { data, error: authError } = await supabase.auth.admin.createUser({
+    // 1. We create the custom user in the 'users' table bypassing the rate limit
+    let finalId = crypto.randomUUID(); // Fallback ID if Supabase Auth totally fails
+    
+    // We try to create in Supabase Auth first so RLS policies work seamlessly
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { name, role } },
+      });
+      // If the email is rate-limited, it will throw here
+      if (data?.user?.id) {
+        finalId = data.user.id;
+      }
+    } catch (e) {
+      console.warn("Supabase auth signup failed (likely rate limit). Proceeding with custom user only.", e);
+    }
+
+    // Insert into custom users table
+    const dbUser = await createCustomUser({
+      id: finalId, // Match supabase ID if we have it, else random UUID
+      name,
       email,
-      password,
-      email_confirm: true, // AUTO-CONFIRMS the email
-      user_metadata: { full_name: name, role: role }
+      password, // Storing plaintext only as a fallback workaround for the rate limit demo. In a real app this is a security risk.
+      role
     });
 
-    if (authError) throw authError;
-
-    if (data.user) {
-      // 2. Insert into profiles table
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .insert([
-          { 
-            id: data.user.id, 
-            full_name: name, 
-            role: role 
-          }
-        ]);
-
-      if (profileError) throw profileError;
-      
-      // 3. Now manually sign them in so the app logs them in
-      await signIn(email, password);
-    }
+    localStorage.setItem('custom_user_id', dbUser.id);
+    setUser({
+      id: dbUser.id,
+      email: dbUser.email,
+      user_metadata: {
+        name: dbUser.name,
+        role: dbUser.role,
+      }
+    });
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    localStorage.removeItem('custom_user_id');
+    try {
+      await supabase.auth.signOut();
+    } catch (e) {
+      // ignore
+    }
     setUser(null);
   };
 
   const getAccessToken = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    return session?.access_token || null;
+    // Return null since we are using custom auth
+    return null;
   };
 
   return (

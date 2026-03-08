@@ -5,8 +5,7 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import Navbar from '../components/Navbar';
 import { Calendar, MapPin, ArrowRight } from 'lucide-react';
-import { API_URL } from '../lib/supabase';
-import { publicAnonKey } from '/utils/supabase/info';
+import { getCategories, getEvents } from '../lib/database';
 import { motion } from 'framer-motion';
 
 const categoryImages: Record<string, string> = {
@@ -25,31 +24,19 @@ export default function CategoryPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchEvents();
-    fetchCategories();
+    fetchData();
   }, [categoryId]);
 
-  const fetchCategories = async () => {
+  const fetchData = async () => {
     try {
-      const response = await fetch(`${API_URL}/categories`, {
-        headers: { 'Authorization': `Bearer ${publicAnonKey}` },
-      });
-      const data = await response.json();
-      setCategories(data.categories || []);
+      const [cats, evts] = await Promise.all([
+        getCategories(),
+        getEvents(categoryId),
+      ]);
+      setCategories(cats);
+      setEvents(evts);
     } catch (error) {
-      console.error('Error fetching categories:', error);
-    }
-  };
-
-  const fetchEvents = async () => {
-    try {
-      const response = await fetch(`${API_URL}/events?category=${categoryId}`, {
-        headers: { 'Authorization': `Bearer ${publicAnonKey}` },
-      });
-      const data = await response.json();
-      setEvents(data.events || []);
-    } catch (error) {
-      console.error('Error fetching events:', error);
+      console.error('Error fetching data:', error);
     } finally {
       setLoading(false);
     }
@@ -85,7 +72,7 @@ export default function CategoryPage() {
             className="text-white"
           >
             <h1 className="text-4xl md:text-5xl font-bold mb-2">{categoryName}</h1>
-            <p className="text-xl text-white/90">Explore all {categoryName.toLowerCase()} events</p>
+            <p className="text-xl text-white/90">Explore all {categoryName?.toLowerCase()} events</p>
           </motion.div>
         </div>
       </section>
@@ -119,7 +106,7 @@ export default function CategoryPage() {
                   >
                     <div className="relative h-48 overflow-hidden">
                       <img
-                        src={event.posterUrl || categoryImages[event.category] || categoryImages.music}
+                        src={event.poster_url || categoryImages[event.category] || categoryImages.music}
                         alt={event.name}
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
                       />
