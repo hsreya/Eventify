@@ -147,7 +147,4 @@ http://localhost:3000
 * Event reviews and ratings
 * Location-based event discovery
 
----
 
-
-If you want, I can also give you a **much better README that looks like a real open-source GitHub project (with badges, screenshots, and sections)** — which makes your repo look **much more professional to evaluators.**
